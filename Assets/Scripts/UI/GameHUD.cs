@@ -63,6 +63,13 @@ namespace SIIN
             if (statusText != null) statusText.text = BuildStatus();
         }
 
+        // Verde lleno, amarillo a medias, rojo vacío (igual que el color del cargador)
+        static string AmmoColor(int ammo, int max)
+        {
+            float t = max > 0 ? (float)ammo / max : 0f;
+            return t >= 0.99f ? "#33D940" : t > 0f ? "#FFCC26" : "#E6201A";
+        }
+
         string BuildStatus()
         {
             var gm = GameManager.Instance;
@@ -101,7 +108,8 @@ namespace SIIN
 
             var blaster = FindHeldBlaster();
             if (blaster != null)
-                s += blaster.HasMagazine ? $"\nMunición {blaster.Ammo}/{blaster.maxAmmo}" : "\nSin cargador";
+                s += blaster.HasMagazine ? $"\n<color={AmmoColor(blaster.Ammo, blaster.maxAmmo)}>Munición {blaster.Ammo}/{blaster.maxAmmo}</color>"
+                                         : "\n<color=#E6201A>Sin cargador</color>";
             return s;
         }
 

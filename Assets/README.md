@@ -179,3 +179,10 @@ precisión 100 %, 1 caída (reaparición en el checkpoint), 2388 puntos. (Fue an
 
 - Sin textos de controles: no hay mensajes de teclas/botones y el panel de controles del simulador de teclado está desactivado (`m_InteractionSimulatorUI` vacío en el prefab del simulador).
 - Ya no hay cajas de munición: los cargadores están solo en la mesa.
+
+- **Agarres** (pistola, maza, pinzas): el punto `Attach` de cada uno está colocado para que el objeto quede dentro del
+  puño cerrado del guante (empuñadura de la pistola, mango de la maza como un martillo, barra de las pinzas).
+  `HandedAttach` lo refleja de lado al cogerlo con la mano izquierda. El socket del atril tiene su propio `Attach`
+  (eje azul) y los de la mesa coinciden con el agarre, así que los objetos descansan donde estaban.
+- **Cargadores con color**: verde lleno, amarillo a medias, rojo vacío (también el texto de munición del HUD).
+  Un cargador vacío que no está en una mano ni en un socket se encoge y desaparece a los 2 s.
