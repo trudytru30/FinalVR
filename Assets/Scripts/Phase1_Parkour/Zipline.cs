@@ -9,8 +9,8 @@ namespace SIIN
 {
     /// <summary>
     /// Tirolina: el asa (XRSimpleInteractable en modo de selección MÚLTIPLE) tiene dos pinzas,
-    /// una para cada mano. Se puede agarrar con una o con las dos; el viaje empieza con la primera mano
-    /// y sólo se cae si se sueltan TODAS. Al llegar al final suelta automáticamente.
+    /// una para cada mano. Para lanzarse hay que agarrar las dos (handsToStart); durante el viaje
+    /// sólo se cae si se sueltan TODAS. Al llegar al final suelta automáticamente.
     /// </summary>
     public class Zipline : MonoBehaviour
     {
@@ -26,6 +26,13 @@ namespace SIIN
         public float handleResetDelay = 2f;
         [Tooltip("Distancia máxima cabeza-asa para empezar el viaje.")]
         public float maxStartDistance = 1.6f;
+        [Tooltip("Si está activo, el asa no aparece en el cable hasta que se enganchan las pinzas del atril (ZiplineClamp).")]
+        public bool requireClamp = true;
+        [Tooltip("Manos que tienen que estar agarrando el asa para lanzarse (2 = una en cada pinza).")]
+        [Range(1, 2)] public int handsToStart = 2;
+
+        /// <summary>Las pinzas ya están enganchadas en el cable (el asa se puede usar).</summary>
+        public bool Hooked { get; private set; }
 
         float t;            // 0..1 a lo largo del cable
         float currentSpeed;
@@ -70,6 +77,27 @@ namespace SIIN
                 cable.SetPosition(1, endPoint.position + Vector3.up * 0.1f);
             }
             ResetHandle();
+            Hooked = !requireClamp;
+            SetHandleAvailable(Hooked);
+        }
+
+        /// <summary>Engancha las pinzas en el cable: aparece el asa y, si se indica, la mano la agarra ya.</summary>
+        public void Hook(IXRSelectInteractor hand)
+        {
+            if (Hooked) return;
+            Hooked = true;
+            ResetHandle();
+            SetHandleAvailable(true);
+            if (hand != null && handle.interactionManager != null && hand.isSelectActive)
+                handle.interactionManager.SelectEnter(hand, (IXRSelectInteractable)handle);
+        }
+
+        void SetHandleAvailable(bool available)
+        {
+            if (handle == null) return;
+            handle.enabled = available;
+            foreach (var r in handle.GetComponentsInChildren<Renderer>(true)) r.enabled = available;
+            foreach (var c in handle.GetComponentsInChildren<Collider>(true)) c.enabled = available;
         }
 
         void OnGrab(SelectEnterEventArgs args)
@@ -80,6 +108,13 @@ namespace SIIN
             // Con el rayo lejano también se puede "seleccionar": exigimos estar junto al asa
             var rig = PlayerRig.Instance;
             if (rig != null && Vector3.Distance(rig.Head.position, handle.transform.position) > maxStartDistance) return;
+
+            // Hay que agarrar el asa con las dos manos (una en cada pinza) para lanzarse
+            if (riders.Count < handsToStart)
+            {
+                GameManager.Instance?.ShowMessage("¡Agarra el asa con las dos manos!", 1.5f);
+                return;
+            }
 
             riding = true;
             currentSpeed = 0f;

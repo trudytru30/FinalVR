@@ -11,12 +11,15 @@ namespace SIIN
     /// Pistola M1911 de disparo hitscan (raycast) con cargadores.
     /// - Gatillo (Activate): dispara si hay cargador con balas.
     /// - Botón B de cualquier mano mientras se sujeta: saca el cargador, que cae al suelo.
-    /// - Para recargar se acerca un cargador (Magazine) a la culata: entra solo.
+    /// - Para recargar se acerca un cargador (Magazine) a la empuñadura: lo coge el XRSocketInteractor
+    ///   "Magazine Socket Interactor" (capa de interacción Magazine), igual que en la escena XR-Gun de referencia.
     /// </summary>
     [RequireComponent(typeof(XRGrabInteractable))]
     public class VRBlaster : MonoBehaviour
     {
         public Transform muzzle;
+        [Tooltip("Efectos del disparo (fogonazo, trazadora, impacto). Si falta, se usa la línea simple de 'tracer'.")]
+        public GunEffects effects;
         public LineRenderer tracer;
         public float damage = 12f;
         public float range = 60f;
@@ -26,31 +29,30 @@ namespace SIIN
         public LayerMask hitMask = ~(1 << 2); // todo menos Ignore Raycast
 
         [Header("Cargador")]
-        [Tooltip("Punto de la culata donde encaja el cargador (su eje Y apunta hacia dentro del arma).")]
-        public Transform magazineWell;
-        [Tooltip("Distancia a la que un cargador cercano entra solo en la culata.")]
-        public float insertRadius = 0.05f;
+        [Tooltip("Socket de la empuñadura donde entra el cargador (capa de interacción Magazine), como en XR-Gun.")]
+        public XRSocketInteractor magazineSocket;
         public float ejectSpeed = 1.2f;
+        [Tooltip("Segundos que el socket queda desactivado tras sacar el cargador (para que no vuelva a entrar solo).")]
+        public float ejectSocketPause = 0.8f;
 
         [Header("Retroceso")]
         public Transform slide;
         public float slideKick = 0.025f;
 
-        public Magazine CurrentMagazine { get; private set; }
+        public Magazine CurrentMagazine => magazineSocket != null && magazineSocket.hasSelection
+            ? magazineSocket.firstInteractableSelected.transform.GetComponent<Magazine>() : null;
         public bool HasMagazine => CurrentMagazine != null;
         public int Ammo => CurrentMagazine != null ? CurrentMagazine.Rounds : 0;
         public bool IsHeld => grab != null && grab.isSelected;
 
         XRGrabInteractable grab;
         InputAction ejectAction;
-        Collider[] gunColliders;
         Vector3 slideRest;
         float nextFire;
 
         void Awake()
         {
             grab = GetComponent<XRGrabInteractable>();
-            gunColliders = GetComponentsInChildren<Collider>(true);
             if (tracer != null) tracer.enabled = false;
             if (slide != null) slideRest = slide.localPosition;
 
@@ -62,6 +64,7 @@ namespace SIIN
         void OnEnable()
         {
             grab.activated.AddListener(OnActivated);
+            if (magazineSocket != null) magazineSocket.selectEntered.AddListener(OnMagazineIn);
             ejectAction.performed += OnEjectPressed;
             ejectAction.Enable();
         }
@@ -69,56 +72,46 @@ namespace SIIN
         void OnDisable()
         {
             grab.activated.RemoveListener(OnActivated);
+            if (magazineSocket != null) magazineSocket.selectEntered.RemoveListener(OnMagazineIn);
             ejectAction.performed -= OnEjectPressed;
             ejectAction.Disable();
         }
 
         void OnActivated(ActivateEventArgs args) => Fire();
 
+
         void OnEjectPressed(InputAction.CallbackContext ctx)
         {
             if (IsHeld) Eject();
         }
 
-        void Update()
+        void OnMagazineIn(SelectEnterEventArgs args)
         {
-            if (CurrentMagazine != null || magazineWell == null) return;
-
-            // Un cargador que toca la culata entra solo
-            Vector3 well = magazineWell.position;
-            foreach (var m in Magazine.All)
-            {
-                if (m.IsSeated) continue;
-                if (!m.IsHeld && Time.time - m.EjectTime < 0.8f) continue; // el que acaba de caer no vuelve a entrar
-                if (DistanceToSegment(well, m.Bottom, m.Top) < insertRadius)
-                {
-                    Insert(m);
-                    break;
-                }
-            }
-        }
-
-        public bool Insert(Magazine m)
-        {
-            if (m == null || CurrentMagazine != null || m.IsSeated || magazineWell == null) return false;
-            m.Seat(this, magazineWell);
-            CurrentMagazine = m;
+            var m = args.interactableObject.transform.GetComponent<Magazine>();
+            if (m == null || !IsHeld) return;
             Haptic(0.6f, 0.1f);
-            if (IsHeld) GameManager.Instance?.ShowMessage($"Cargador dentro ({m.Rounds})", 1f);
-            return true;
+            GameManager.Instance?.ShowMessage($"Recargada: {m.Rounds} balas", 1f);
         }
 
         public void Eject()
         {
-            if (CurrentMagazine == null) return;
             var m = CurrentMagazine;
-            CurrentMagazine = null;
-            m.Release(-magazineWell.up * ejectSpeed);
-            foreach (var gc in gunColliders)
-                foreach (var mc in m.GetComponentsInChildren<Collider>())
-                    if (gc != null && mc != null) Physics.IgnoreCollision(gc, mc);
+            if (m == null) return;
+            var manager = magazineSocket.interactionManager;
+            if (manager != null) manager.SelectExit((IXRSelectInteractor)magazineSocket, (IXRSelectInteractable)m.Grab);
+            StartCoroutine(EjectRoutine(m));
             Haptic(0.3f, 0.06f);
-            GameManager.Instance?.ShowMessage("Cargador fuera", 1f);
+            GameManager.Instance?.ShowMessage("Cargador soltado", 1f);
+        }
+
+        IEnumerator EjectRoutine(Magazine m)
+        {
+            magazineSocket.socketActive = false;
+            Vector3 v = -magazineSocket.attachTransform.up * ejectSpeed;
+            yield return new WaitForFixedUpdate();
+            if (m != null && !m.Body.isKinematic) m.Body.linearVelocity = v;
+            yield return new WaitForSeconds(ejectSocketPause);
+            magazineSocket.socketActive = true;
         }
 
         public void Fire()
@@ -129,23 +122,26 @@ namespace SIIN
             if (CurrentMagazine == null)
             {
                 Haptic(0.1f, 0.05f);
-                GameManager.Instance?.ShowMessage("¡Sin cargador!\nCoge uno de una caja verde", 1.5f);
+                GameManager.Instance?.ShowMessage("¡Sin cargador!\nCoge uno de la mesa y mételo en la empuñadura", 1.5f);
                 return;
             }
             if (!CurrentMagazine.TakeRound())
             {
                 Haptic(0.1f, 0.05f);
-                GameManager.Instance?.ShowMessage("¡Cargador vacío!\nPulsa B para sacarlo", 1.5f);
+                GameManager.Instance?.ShowMessage("¡Cargador vacío!\nCambia de cargador", 1.5f);
                 return;
             }
 
             Transform mz = muzzle != null ? muzzle : transform;
             Vector3 end = mz.position + mz.forward * range;
-            bool hitSomething = false;
+            bool hitSomething = false, hitAny = false;
+            Vector3 normal = -mz.forward;
 
             if (Physics.Raycast(mz.position, mz.forward, out RaycastHit hit, range, hitMask, QueryTriggerInteraction.Collide))
             {
                 end = hit.point;
+                normal = hit.normal;
+                hitAny = true;
                 var target = hit.collider.GetComponentInParent<Health>();
                 if (target != null && !PlayerRig.IsPlayer(hit.collider))
                 {
@@ -159,7 +155,8 @@ namespace SIIN
 
             ScoreManager.Instance?.RegisterShot(hitSomething);
             Haptic(0.5f, 0.08f);
-            if (tracer != null) StartCoroutine(ShowTracer(mz.position, end));
+            if (effects != null) effects.Shot(mz, end, hitAny, normal, hitSomething);
+            else if (tracer != null) StartCoroutine(ShowTracer(mz.position, end));
             if (slide != null) StartCoroutine(SlideKick());
         }
 
@@ -184,13 +181,6 @@ namespace SIIN
                 yield return null;
             }
             slide.localPosition = slideRest;
-        }
-
-        static float DistanceToSegment(Vector3 p, Vector3 a, Vector3 b)
-        {
-            Vector3 ab = b - a;
-            float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
-            return Vector3.Distance(p, a + ab * t);
         }
 
         void Haptic(float amplitude, float duration)

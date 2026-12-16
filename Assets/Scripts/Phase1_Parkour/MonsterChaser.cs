@@ -30,7 +30,8 @@ namespace SIIN
 
         [Header("Captura")]
         public bool killOnCatch = true;
-        public float catchDistance = 1.3f;
+        [Tooltip("CatchRange: distancia horizontal a la que el monstruo te atrapa.")]
+        public float catchDistance = 3f;
 
         [HideInInspector] public bool rushToEnd;
 

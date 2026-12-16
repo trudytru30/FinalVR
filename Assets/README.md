@@ -8,8 +8,11 @@ Nuestro código está en `Assets/Scripts/`; la escena en `Assets/Scene/`.
 ## Cómo jugar
 
 1. Abrid el proyecto en Unity y esperad a que compile.
-2. Abrid la escena `Assets/Scene/SIIN_Prototype.unity` (ya está montada; se edita a mano como cualquier escena).
-3. Play. Sale la **pantalla de inicio**: apunta con el rayo del mando a **JUGAR** y pulsa el gatillo (o Enter / B).
+2. Abrid la escena `Assets/Scene/Menu.unity` (menú principal, primera escena del build).
+3. Play. El menú es solo un panel sobre fondo oscuro (imagen placeholder, sin mapa; solo se puede mirar y girar). Apunta con el rayo a
+   **JUGAR** y pulsa el gatillo (o Enter). Carga `SIIN_Prototype` y la partida empieza con la cuenta atrás.
+   **SALIR** cierra el juego. En la pantalla final, **MENÚ** vuelve a esta escena.
+   (Si se da Play directamente en `SIIN_Prototype`, la partida empieza sin menú.)
 
 ## Probar con las Meta Quest 2 (Meta Horizon Link)
 
@@ -21,7 +24,9 @@ Nuestro código está en `Assets/Scripts/`; la escena en `Assets/Scene/`.
 4. Play en Unity con las gafas puestas.
 
 La escena lleva el **XR Interaction Simulator**, pero el script `SimulatorAutoDisable` lo apaga solo si detecta
-unas gafas reales al empezar (en la consola sale qué se usa).
+unas gafas reales. Lo comprueba durante toda la partida (con Link las gafas pueden tardar en aparecer o ponerse
+después de darle a Play); si el simulador siguiera activo con las gafas puestas, la cámara se quedaría a ras del suelo.
+En la consola sale `[SIIN] Gafas reales detectadas` cuando las reconoce.
 
 ## Probar sin gafas: XR Interaction Simulator
 
@@ -51,9 +56,9 @@ unas gafas reales al empezar (en la consola sale qué se usa).
 |---|---|---|
 | Inicio | -12 → 18 | Andar (3 m/s) con joystick izq.; **sprint** (×1,6 ≈ 4,8 m/s) manteniendo el clic del joystick izq.; o teletransporte |
 | Huecos | 18 → 40 | **Saltar** (botón A del mando dcho.) o teletransporte. Repisa lateral con premio |
-| Muro | z = 40 | **Escalar**: agarrar (grip) las presas (`ClimbInteractable`): 15 bloques de piedra de 60 × 30 cm con el material de pared, en 5 filas cada 0,7 m, más 3 en el borde superior |
+| Muro | z = 40 | **Escalar**: agarrar (grip) las presas (`ClimbInteractable`): 35 piedras de 35 × 18 cm con el material de pared, en 10 filas cada 40 cm (alternando 4 y 3); la última, a 4,42 m, en la misma pared. Encima del muro, en el suelo de arriba, otra fila de 4 presas planas (6 cm, no hacen tropezar) para terminar de subir |
 | Nivel superior | 40 → 62 | Obstáculo para saltar |
-| Abismo | 62 → 93 | **Tirolina** (hasta 9 m/s): el asa tiene **dos pinzas** (una por mano, selección múltiple). Puedes ir con una o con las dos; sólo caes si sueltas **ambas** |
+| Abismo | 62 → 93 | **Tirolina** (hasta 9 m/s): las **pinzas** están en un **atril** (`XRSocketInteractor`) junto al inicio. Cógelas por el centro de la barra (punto de agarre `Attach`) y súbelas al cable: se enganchan solas (si se caen, vuelven al atril en 3 s). Para lanzarte tienes que agarrar el asa con **las dos manos** (una en cada pinza, selección múltiple); durante el viaje sólo caes si sueltas **ambas** |
 | Pasillo final | 90 → 104 | Puerta de la arena |
 | **Arena** | 104 → 134 | Fase 2 |
 
@@ -76,11 +81,18 @@ y **MENÚ**. Los cambios de escena usan un fundido a negro (`ScreenFader`).
 2. Al cruzar `ArenaEntryTrigger`, el monstruo entra en la arena, la **puerta se cierra** y empieza el combate.
 3. **Fase 2** (`MonsterCombatAI`): persigue, golpea cuerpo a cuerpo (parpadea amarillo antes = aviso), lanza piedras desde lejos,
    se aturde con golpes fuertes (azul) y se enfurece por debajo del 50 %.
-   - **Disparar**: pistola M1911 (Nokobot) del pedestal izquierdo, gatillo para disparar. Lleva un cargador de 12 balas.
-   - **Cargadores**: con la pistola en la mano, **B** saca el cargador (cae al suelo). En cada caja verde hay un
-     cargador lleno: cógelo con la otra mano y acércalo a la culata, entra solo. Al cogerlo aparece otro en la caja.
-     Los cargadores vacíos que quedan tirados desaparecen a los 15 s.
-   - **Golpear**: maza del pedestal derecho (el daño depende de la velocidad del golpe).
+   - **Disparar**: pistola M1911 (Nokobot) de la **mesa** de la izquierda, colocada en su socket (se puede volver a dejar ahí), gatillo para disparar. Lleva un cargador de 12 balas.
+   - **Cargadores** (montado como la escena `XR-Gun` de referencia): la pistola lleva un `XRSocketInteractor`
+     ("Magazine Socket Interactor", capa de interacción **Magazine**) en la empuñadura, con su punto en
+     `Magazine_Location` del modelo. Acerca un cargador a la empuñadura y el socket lo mete; **B / Y** con la pistola
+     en la mano lo suelta. La pistola está en la capa física `Gun` y los cargadores en `Magazine` (no chocan entre sí).
+     La mano coge la pistola por el mismo punto que en XR-Gun.
+     En la **mesa** hay **3 cargadores** de pie en sus sockets (`ItemSocket` + `MagazineRack`): cada hueco vacío se
+     vuelve a llenar a los 12 s (si no hay ya un cargador encima). Los vacíos tirados desaparecen a los 15 s.
+   - **Disparo**: fogonazo con chispas, humo y luz breve, trazadora corta que viaja hasta el impacto y chispas/polvo
+     al dar en la pared (salpicadura oscura en el monstruo). Componente `GunEffects`, materiales `Disparo_Brillo` y `Disparo_Humo`.
+   - **Golpear**: maza, también en su socket de la **mesa**; se coge por el mango (punto de agarre `Attach`, eje azul
+     hacia la cabeza). El daño depende de la velocidad del golpe.
    - **Coger/lanzar**: piedras, jarrones y bustos del entorno.
    - Las piedras del monstruo se pueden destruir disparándolas.
 
@@ -89,8 +101,8 @@ y **MENÚ**. Los cambios de escena usan un fundido a negro (`ScreenFader`).
 - **Interfaz** (Tema 4, evitar texto pegado a la cabeza): el estado (fase, vida, puntos, reliquias, munición,
   vida del monstruo) va en un **reloj en la muñeca izquierda**; los avisos grandes aparecen **fijos en el mundo**
   delante del jugador en el momento del aviso y desaparecen solos.
-- **Mareo**: andar a 3 m/s (sprint 4,8); **viñeta de confort** (TunnelingVignette de XRI) al moverse con el joystick y,
-  más cerrada, en la tirolina (movimiento que el jugador no controla).
+- **Mareo**: andar a 3 m/s (sprint 4,8); **viñeta de confort** (TunnelingVignette de XRI) al moverse con el joystick y
+  en la tirolina (apertura 0,85 / 0,8, suave). En la arena se quita para ver bien durante el combate.
 - **Rendimiento** (≥ 72/90 FPS en Quest): luces de antorcha sin sombras, decorado estático (static batching).
 - **Presencia / emoción**: persecución con miedo, vibración de los mandos (multimodal), recompensa a la exploración (reliquias).
 
@@ -126,7 +138,7 @@ Notas técnicas:
 - Los suelos llevan `TeleportationArea` con la capa de interacción *Teleport*.
 - Los triggers van en la capa *Ignore Raycast* para que no bloqueen los disparos.
 - **Altura**: ojos a 1,65 m (`Camera Y Offset`, persona media). Muros, arcos, columnas y puerta escalados ×1,25 (`VScale`)
-  y antorchas 0,7 m más altas para no darse con los arcos.
+  y antorchas a la altura de la cabeza (llama a ~1,8 m del suelo), al 60 % de su tamaño. Vigas del techo a 8 m.
 - **Manos / guantes** (`HandVisual`): el asset *Free VR Hands* (PolyOne) con material de
   cuero marrón (más acorde con el templo que la piel desnuda) sustituye al modelo del mando. El **grip** cierra corazón,
   anular, meñique y pulgar; el **gatillo** cierra el índice; mientras se agarra algo la mano queda cerrada. La pose de
@@ -136,19 +148,21 @@ Notas técnicas:
 - **Tirolina**: al engancharse se conserva la separación horizontal entre la cabeza y el asa (máx. 1 m,
   `ZiplineProvider.maxHorizontalOffset`). Antes la cabeza se colocaba justo debajo, las manos quedaban por delante del asa
   y la segunda mano ya no llegaba a agarrarla.
-- **Cajas de munición**: ya no recargan por contacto; dispensan cargadores (prefab `Assets/Prefabs/Cargador.prefab`).
 - **`HeadGuard`** (en el XR Origin): impide meter la cabeza en las paredes (empuja el rig hacia atrás) y limita la altura
   de la cabeza (no se puede "volar" con E ni bajar del suelo con Q).
 
 ## Ajustes rápidos (en el Inspector)
 
-- Dificultad de la persecución: `Monster → MonsterChaser` (`speed`, `catchUpSpeed`, `startDelay`).
+- Dificultad de la persecución: `Monster → MonsterChaser` (`speed`, `catchUpSpeed`, `startDelay`, `catchDistance` = CatchRange = 3 m).
+- Frames de invulnerabilidad del monstruo: `Monster → Health → Invulnerability After Hit` (0,2 s tras cada golpe).
+- Objetos solo en *near*: todos los interactuables llevan `NearOnlyGrab` (se cogen con la mano a menos de 30 cm, no con el rayo; el rayo queda para los menús).
+- Mientras llevas algo en la mano, sus colliders pasan a la capa `Held`: los rayos (teletransporte) la ignoran, así que puedes teletransportarte con un objeto cogido, y no choca con tu cuerpo.
 - Dificultad del combate: `Monster → Health` (300) y `MonsterCombatAI` (daños, cooldowns).
 - Vida del jugador: `XR Origin → Health` (100).
 - Velocidad al andar / sprint: `XR Origin → Locomotion → Move` (`Move Speed`, 3) y `SprintController.sprintMultiplier` (1,6).
 - Altura mínima/máxima de la cabeza y radio contra paredes: `XR Origin → HeadGuard`.
 - Velocidad de la tirolina: `Level/Section3_Zipline/Zipline`.
-- Altura de salto: `XR Origin → Locomotion → Jump → Jump Height`.
+- Altura de salto: `XR Origin → Locomotion → Jump → Jump Height` (1,5 m; antes 1,25).
 
 ## Pendiente / ideas siguientes
 
@@ -162,3 +176,6 @@ Notas técnicas:
 Jugada entera con el simulador, sin atajos, desde el menú hasta la victoria: carrera y dos saltos, escalada mano a mano
 con los guantes, obstáculo, tirolina, coger la pistola, dos recargas y combate. Resultado: parkour 41,3 s, combate 18,7 s,
 precisión 100 %, 1 caída (reaparición en el checkpoint), 2388 puntos. (Fue antes de cambiar las presas por las de piedra.)
+
+- Sin textos de controles: no hay mensajes de teclas/botones y el panel de controles del simulador de teclado está desactivado (`m_InteractionSimulatorUI` vacío en el prefab del simulador).
+- Ya no hay cajas de munición: los cargadores están solo en la mesa.

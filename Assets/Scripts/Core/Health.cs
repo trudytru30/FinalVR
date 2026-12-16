@@ -15,7 +15,14 @@ namespace SIIN
         [Tooltip("Si está activo no recibe daño (p. ej. el monstruo durante la fase 1).")]
         public bool invulnerable;
 
+        [Tooltip("Frames de invulnerabilidad: segundos sin recibir daño después de cada golpe (0 = sin).")]
+        public float invulnerabilityAfterHit = 0f;
+
         public UnityEvent onDeath;
+
+        float invulnerableUntil;
+        /// <summary>Está en sus frames de invulnerabilidad tras un golpe.</summary>
+        public bool InHitInvulnerability => Time.time < invulnerableUntil;
 
         public float Max => maxHealth;
         public float Current { get; private set; }
@@ -37,6 +44,8 @@ namespace SIIN
         public void TakeDamage(float amount, DamageType type)
         {
             if (invulnerable || IsDead || amount <= 0f) return;
+            if (InHitInvulnerability) return;
+            if (invulnerabilityAfterHit > 0f) invulnerableUntil = Time.time + invulnerabilityAfterHit;
 
             Current = Mathf.Max(0f, Current - amount);
             Damaged?.Invoke(amount, type);

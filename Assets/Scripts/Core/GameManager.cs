@@ -71,15 +71,9 @@ namespace SIIN
                 if (mh != null) mh.Died += OnMonsterDefeated;
             }
 
-            if (skipMenuOnNextLoad)
-            {
-                skipMenuOnNextLoad = false;
-                StartGame();
-            }
-            else
-            {
-                SetPhase(GamePhase.Menu);
-            }
+            // El menú está en su propia escena (Menu): al cargar esta escena la partida empieza ya
+            SetPhase(GamePhase.Menu);
+            StartGame();
         }
 
         void Update()
@@ -102,7 +96,18 @@ namespace SIIN
         public void Retry() => Reload(skipMenu: true);
 
         /// <summary>Botón "Menú": recarga la escena y vuelve a la pantalla de inicio.</summary>
-        public void BackToMenu() => Reload(skipMenu: false);
+        public void BackToMenu()
+        {
+            if (loading) return;
+            loading = true;
+            StartCoroutine(LoadMenuRoutine());
+        }
+
+        IEnumerator LoadMenuRoutine()
+        {
+            if (ScreenFader.Instance != null) yield return ScreenFader.Instance.FadeOut();
+            SceneManager.LoadScene("Menu");
+        }
 
         void Reload(bool skipMenu)
         {
@@ -224,7 +229,20 @@ namespace SIIN
         void SetPhase(GamePhase p)
         {
             Phase = p;
+            UpdateComfortVignette(p);
             PhaseChanged?.Invoke(p);
+        }
+
+        /// <summary>
+        /// La viñeta de confort (oscurece los bordes al moverse) solo se usa en la huida.
+        /// En la arena se quita para tener la vista completa durante el combate.
+        /// </summary>
+        void UpdateComfortVignette(GamePhase p)
+        {
+            var vignette = FindAnyObjectByType<UnityEngine.XR.Interaction.Toolkit.Locomotion.Comfort.TunnelingVignetteController>(FindObjectsInactive.Include);
+            if (vignette == null) return;
+            bool arena = p == GamePhase.ArenaTransition || p == GamePhase.Combat || p == GamePhase.Victory || p == GamePhase.GameOver;
+            vignette.gameObject.SetActive(!arena);
         }
 
         public void ShowMessage(string text, float duration) => MessageRequested?.Invoke(text, duration);
