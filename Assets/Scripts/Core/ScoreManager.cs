@@ -43,7 +43,10 @@ namespace SIIN
         public event Action ScoreChanged;
 
         float parkourStart, combatStart;
-        bool inCombat;
+        bool inCombat, inParkour;
+
+        /// <summary>Tiempo de la fase 1 en curso (se congela al llegar a la arena).</summary>
+        public float ParkourElapsed => inParkour ? Time.time - parkourStart : ParkourTime;
 
         void Awake() => Instance = this;
 
@@ -63,8 +66,14 @@ namespace SIIN
         }
 
         // ---------- Fase 1 ----------
-        public void BeginParkour() => parkourStart = Time.time;
-        public void EndParkour() { ParkourTime = Time.time - parkourStart; Notify(); }
+        public void BeginParkour() { parkourStart = Time.time; inParkour = true; }
+        public void EndParkour()
+        {
+            if (!inParkour) return;
+            inParkour = false;
+            ParkourTime = Time.time - parkourStart;
+            Notify();
+        }
 
         public void AddCollectible(int points)
         {

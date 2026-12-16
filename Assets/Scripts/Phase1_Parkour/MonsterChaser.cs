@@ -20,6 +20,14 @@ namespace SIIN
         public float startDelay = 2f;
         public float turnSpeed = 6f;
 
+        [Header("Ventaja en el muro")]
+        [Tooltip("Waypoint donde el monstruo se detiene antes de trepar (pie del muro). -1 = ninguno.")]
+        public int pauseAtWaypoint = 3;
+        [Tooltip("Segundos que espera al pie del muro: ventaja para escalar.")]
+        public float wallPauseSeconds = 3f;
+        [Tooltip("Mientras trepa no acelera aunque esté lejos (va a 'speed').")]
+        public bool noCatchUpWhileClimbing = true;
+
         [Header("Captura")]
         public bool killOnCatch = true;
         public float catchDistance = 1.3f;
@@ -41,6 +49,13 @@ namespace SIIN
 
         public void StopChase() => chasing = false;
 
+        /// <summary>Reanuda la persecución al momento (sin el retardo inicial).</summary>
+        public void ResumeChase()
+        {
+            chasing = true;
+            startTime = Time.time;
+        }
+
         /// <summary>Usado al reaparecer en un checkpoint: devuelve al monstruo a un waypoint anterior.</summary>
         public void RewindTo(int waypointIndex)
         {
@@ -59,7 +74,8 @@ namespace SIIN
             var player = PlayerRig.Instance;
             float distToPlayer = player != null ? Vector3.Distance(transform.position, player.FeetPosition) : 0f;
 
-            float s = (rushToEnd || distToPlayer > maxLeashDistance) ? catchUpSpeed : speed;
+            bool climbing = noCatchUpWhileClimbing && index == pauseAtWaypoint + 1;
+            float s = rushToEnd || (!climbing && distToPlayer > maxLeashDistance) ? catchUpSpeed : speed;
 
             Vector3 target = waypoints[index].position;
             Vector3 dir = target - transform.position;
@@ -69,7 +85,12 @@ namespace SIIN
             if (flat.sqrMagnitude > 0.001f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(flat), turnSpeed * Time.deltaTime);
 
-            if ((transform.position - target).sqrMagnitude < 0.01f) index++;
+            if ((transform.position - target).sqrMagnitude < 0.01f)
+            {
+                // Al llegar al pie del muro espera un poco: ventaja para el jugador que está escalando
+                if (index == pauseAtWaypoint && !rushToEnd) startTime = Time.time + wallPauseSeconds;
+                index++;
+            }
 
             if (killOnCatch && player != null)
             {

@@ -25,11 +25,16 @@ namespace SIIN
         public ArenaDoor arenaDoor;
 
         [Header("Tiempos")]
-        public float introDuration = 4f;
+        [Tooltip("Duración de cada paso de la cuenta atrás: Preparados... Listos... ¡YA!")]
+        public float countdownStep = 1f;
+        [Tooltip("Segundos de ventaja al entrar en la arena: el monstruo espera antes de entrar.")]
+        public float arenaHeadStart = 5f;
         [Tooltip("Espera tras entrar el monstruo antes de cerrar la puerta.")]
         public float doorCloseDelay = 0.5f;
 
         public GamePhase Phase { get; private set; } = GamePhase.Menu;
+        /// <summary>Palabra de la cuenta atrás (Preparados / Listos) mientras dura la intro.</summary>
+        public string CountdownWord { get; private set; } = "";
         public event Action<GamePhase> PhaseChanged;
         /// <summary>(texto, duración en segundos; 0 = permanente)</summary>
         public event Action<string, float> MessageRequested;
@@ -115,11 +120,19 @@ namespace SIIN
 
         IEnumerator IntroRoutine()
         {
+            // Cuenta atrás: Preparados... Listos... ¡YA!
+            CountdownWord = "PREPARADOS";
             SetPhase(GamePhase.Intro);
-            ShowMessage("¡Un monstruo te persigue!\nCorre hacia la luz", introDuration);
-            yield return new WaitForSeconds(introDuration);
+            ShowMessage("Preparados...", countdownStep);
+            yield return new WaitForSeconds(countdownStep);
 
+            CountdownWord = "LISTOS";
+            ShowMessage("Listos...", countdownStep);
+            yield return new WaitForSeconds(countdownStep);
+
+            CountdownWord = "";
             SetPhase(GamePhase.Parkour);
+            ShowMessage("¡YA!\n¡HUYE!", 1.5f);
             ScoreManager.Instance?.BeginParkour();
             if (monsterChaser != null) monsterChaser.StartChase();
         }
@@ -142,12 +155,24 @@ namespace SIIN
         {
             SetPhase(GamePhase.ArenaTransition);
             ScoreManager.Instance?.EndParkour();
-            ShowMessage("¡Coge un arma!\nEl monstruo viene...", 4f);
 
+            // Ventaja al entrar en la arena: el monstruo se detiene unos segundos para que dé tiempo a coger un arma
             if (monsterChaser != null)
             {
                 monsterChaser.killOnCatch = false;
+                monsterChaser.StopChase();
+            }
+            for (int s = Mathf.CeilToInt(arenaHeadStart); s > 0; s--)
+            {
+                ShowMessage($"¡Coge un arma!\nEl monstruo llega en {s}", 1.1f);
+                yield return new WaitForSeconds(1f);
+            }
+            ShowMessage("¡Ya viene!", 1.5f);
+
+            if (monsterChaser != null)
+            {
                 monsterChaser.rushToEnd = true; // que no tengamos que esperarle mucho
+                monsterChaser.ResumeChase();
                 yield return new WaitUntil(() => monsterChaser.ReachedEnd);
             }
 

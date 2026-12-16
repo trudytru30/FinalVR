@@ -72,7 +72,7 @@ namespace SIIN
             string phase = gm == null ? "" : gm.Phase switch
             {
                 GamePhase.Menu => "MENÚ",
-                GamePhase.Intro => "PREPÁRATE",
+                GamePhase.Intro => gm.CountdownWord,
                 GamePhase.Parkour => "FASE 1 · HUYE",
                 GamePhase.ArenaTransition => "LA ARENA",
                 GamePhase.Combat => "FASE 2 · COMBATE",
@@ -86,14 +86,29 @@ namespace SIIN
             if (sm != null)
             {
                 s += $"   Pts {sm.TotalScore}\nReliquias {sm.CollectedCount}/{sm.TotalCollectibles}";
-                if (gm != null && gm.Phase == GamePhase.Combat) s += $"   {sm.CombatTime:0}s";
+                // Tiempo siempre con etiqueta: el de la huida corre en la fase 1 y se congela al llegar a la arena;
+                // en la fase 2 se muestra el del combate (empieza en 0 cuando se cierra la puerta).
+                if (gm != null)
+                {
+                    if (gm.Phase == GamePhase.Parkour || gm.Phase == GamePhase.ArenaTransition)
+                        s += $"\nHuida {Clock(sm.ParkourElapsed)}";
+                    else if (gm.Phase == GamePhase.Combat)
+                        s += $"\nCombate {Clock(sm.CombatTime)}";
+                }
             }
             if (monsterHealth != null && gm != null && gm.Phase == GamePhase.Combat)
                 s += $"\nMonstruo {Mathf.CeilToInt(monsterHealth.Normalized * 100f)}%";
 
             var blaster = FindHeldBlaster();
-            if (blaster != null) s += $"\nMunición {blaster.Ammo}/{blaster.maxAmmo}";
+            if (blaster != null)
+                s += blaster.HasMagazine ? $"\nMunición {blaster.Ammo}/{blaster.maxAmmo}" : "\nSin cargador";
             return s;
+        }
+
+        static string Clock(float seconds)
+        {
+            int t = Mathf.Max(0, Mathf.FloorToInt(seconds));
+            return $"{t / 60}:{t % 60:00}";
         }
 
         VRBlaster cachedBlaster;
